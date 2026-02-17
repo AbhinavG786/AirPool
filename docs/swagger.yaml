@@ -1,0 +1,856 @@
+openapi: 3.0.3
+info:
+  title: AirPool API
+  description: |
+    **Smart Airport Ride Pooling Backend System**
+
+    AirPool intelligently groups airport-bound passengers traveling in the same direction
+    into shared rides. The system uses geospatial matching, dynamic pricing, and route
+    optimization to reduce costs and improve efficiency.
+
+    ## Core Workflow
+    1. **Create a User** — Register a user to obtain a userId
+    2. **Create a Ride** — Submit a ride request with pickup/dropoff locations
+    3. **Matching** — The system automatically pools compatible rides (or trigger manually)
+    4. **Browse Pools** — View available pools near a location
+    5. **Book** — Confirm a ride to lock in the pooled price
+    6. **Cancel** — Cancel a booking if plans change (capacity is released back to the pool)
+  version: 1.0.0
+  contact:
+    name: AirPool Support
+
+servers:
+  - url: http://localhost:3000
+    description: Local development server
+
+tags:
+  - name: Health
+    description: Server health monitoring
+  - name: Users
+    description: User registration
+  - name: Rides
+    description: Ride request creation and retrieval
+  - name: Bookings
+    description: Booking confirmation and cancellation
+  - name: Pools
+    description: Pool discovery and matching
+
+paths:
+  # ──────────────────────────────────────────────
+  # Health Check
+  # ──────────────────────────────────────────────
+  /health:
+    get:
+      tags: [Health]
+      summary: Health check
+      description: Returns the current health status of the server.
+      operationId: healthCheck
+      responses:
+        '200':
+          description: Server is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                        example: healthy
+                      timestamp:
+                        type: string
+                        format: date-time
+
+  # ──────────────────────────────────────────────
+  # Users
+  # ──────────────────────────────────────────────
+  /api/v1/users:
+    post:
+      tags: [Users]
+      summary: Create a new user
+      description: |
+        Registers a new user. The returned `userId` is required for creating rides and bookings.
+        Email must be unique.
+      operationId: createUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+            example:
+              name: "Alice Johnson"
+              email: "alice@example.com"
+              phone: "+919876543210"
+      responses:
+        '201':
+          description: User created successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          userId:
+                            type: string
+                            example: "507f1f77bcf86cd799439011"
+                          name:
+                            type: string
+                            example: "Alice Johnson"
+                          email:
+                            type: string
+                            example: "alice@example.com"
+                          phone:
+                            type: string
+                            example: "+919876543210"
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '409':
+          description: Email already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                error:
+                  code: EMAIL_EXISTS
+                  message: "A user with this email already exists"
+                timestamp: "2026-03-01T10:00:00.000Z"
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ──────────────────────────────────────────────
+  # Rides
+  # ──────────────────────────────────────────────
+  /api/v1/rides:
+    post:
+      tags: [Rides]
+      summary: Create a new ride request
+      description: |
+        Creates a ride request with pickup/dropoff locations, passenger count, and luggage.
+        The system calculates a direct distance and estimated price, saves the ride as `PENDING`,
+        and asynchronously triggers the pool matching algorithm.
+      operationId: createRide
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRideRequest'
+            example:
+              userId: "507f1f77bcf86cd799439011"
+              passengerCount: 1
+              luggage: ["SMALL"]
+              pickupLocation:
+                latitude: 19.0896
+                longitude: 72.8656
+                address: "Mumbai Airport"
+              dropoffLocation:
+                latitude: 19.0760
+                longitude: 72.8777
+                address: "Andheri West"
+              requestedTime: "2026-03-01T10:00:00Z"
+      responses:
+        '201':
+          description: Ride created successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          rideId:
+                            type: string
+                            example: "60d5f484f1a2c72b9c8e4a3b"
+                          estimatedPrice:
+                            type: number
+                            format: double
+                            example: 45.50
+                          directDistance:
+                            type: number
+                            format: double
+                            description: Direct distance in km
+                            example: 3.2
+                          status:
+                            $ref: '#/components/schemas/RideStatus'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                error:
+                  code: USER_NOT_FOUND
+                  message: "User not found"
+                timestamp: "2026-03-01T10:00:00.000Z"
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/rides/{id}:
+    get:
+      tags: [Rides]
+      summary: Get ride details
+      description: Retrieve full details of a ride by its ID. If the ride is matched to a pool, the pool data is populated.
+      operationId: getRide
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Ride details retrieved
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Ride'
+        '404':
+          description: Ride not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                error:
+                  code: RIDE_NOT_FOUND
+                  message: "Ride not found"
+                timestamp: "2026-03-01T10:00:00.000Z"
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ──────────────────────────────────────────────
+  # Bookings
+  # ──────────────────────────────────────────────
+  /api/v1/bookings:
+    post:
+      tags: [Bookings]
+      summary: Create a booking (confirm ride)
+      description: |
+        Confirms a ride by creating a booking. If the ride is matched to a pool, the final price
+        is recalculated based on pool size, demand, and peak hour status. The ride status is updated
+        to `CONFIRMED`.
+      operationId: createBooking
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBookingRequest'
+            example:
+              userId: "507f1f77bcf86cd799439011"
+              rideId: "60d5f484f1a2c72b9c8e4a3b"
+      responses:
+        '201':
+          description: Booking created successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          bookingId:
+                            type: string
+                            example: "60d5f484f1a2c72b9c8e4a3c"
+                          price:
+                            type: number
+                            format: double
+                            example: 38.50
+                          poolId:
+                            type: string
+                            nullable: true
+                            example: "60d5f484f1a2c72b9c8e4a3d"
+                          status:
+                            $ref: '#/components/schemas/BookingStatus'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          description: Ride not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                error:
+                  code: RIDE_NOT_FOUND
+                  message: "Ride not found"
+                timestamp: "2026-03-01T10:00:00.000Z"
+        '409':
+          description: Ride already booked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                error:
+                  code: ALREADY_BOOKED
+                  message: "Ride is already booked"
+                timestamp: "2026-03-01T10:00:00.000Z"
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/bookings/{id}:
+    delete:
+      tags: [Bookings]
+      summary: Cancel a booking
+      description: |
+        Cancels an existing booking. The ride status is set to `CANCELLED` and, if the ride
+        was in a pool, the passenger seats and luggage capacity are released back to the pool.
+        Only the booking owner (matched by `userId`) can cancel.
+      operationId: cancelBooking
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelBookingRequest'
+            example:
+              userId: "507f1f77bcf86cd799439011"
+      responses:
+        '200':
+          description: Booking cancelled successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          bookingId:
+                            type: string
+                            example: "60d5f484f1a2c72b9c8e4a3c"
+                          status:
+                            type: string
+                            example: CANCELLED
+        '400':
+          description: Unauthorized or validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                error:
+                  code: UNAUTHORIZED
+                  message: "Not authorized to cancel this booking"
+                timestamp: "2026-03-01T10:00:00.000Z"
+        '404':
+          description: Booking not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                error:
+                  code: BOOKING_NOT_FOUND
+                  message: "Booking not found"
+                timestamp: "2026-03-01T10:00:00.000Z"
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ──────────────────────────────────────────────
+  # Pools
+  # ──────────────────────────────────────────────
+  /api/v1/pools/available:
+    get:
+      tags: [Pools]
+      summary: Get available pools near a location
+      description: |
+        Returns up to 20 open pools with available seats near the given coordinates,
+        using a geospatial `$near` query. Results are populated with ride details.
+      operationId: getAvailablePools
+      parameters:
+        - name: latitude
+          in: query
+          required: true
+          description: Latitude of the search center (-90 to 90)
+          schema:
+            type: number
+            format: double
+            minimum: -90
+            maximum: 90
+          example: 19.0896
+        - name: longitude
+          in: query
+          required: true
+          description: Longitude of the search center (-180 to 180)
+          schema:
+            type: number
+            format: double
+            minimum: -180
+            maximum: 180
+          example: 72.8656
+        - name: radiusKm
+          in: query
+          required: false
+          description: Search radius in kilometres (default 5, max 50)
+          schema:
+            type: number
+            format: double
+            minimum: 0.1
+            maximum: 50
+            default: 5
+          example: 5
+      responses:
+        '200':
+          description: Available pools retrieved
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          pools:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/Pool'
+                          count:
+                            type: integer
+                            example: 3
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/pools/match:
+    post:
+      tags: [Pools]
+      summary: Manually trigger the matching algorithm
+      description: |
+        Runs the pool matching algorithm on demand. In production this is intended to be an
+        admin-only endpoint. The matching engine finds pending rides, searches for compatible
+        pools, optimises routes, and assigns rides to pools.
+      operationId: triggerMatching
+      responses:
+        '200':
+          description: Matching completed
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          matchedRides:
+                            type: integer
+                            description: Number of rides matched in this run
+                            example: 2
+                          newPools:
+                            type: integer
+                            description: Number of new pools created
+                            example: 1
+                          errors:
+                            type: integer
+                            description: Number of rides that failed to match
+                            example: 0
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+# ═══════════════════════════════════════════════
+# Components
+# ═══════════════════════════════════════════════
+components:
+
+  # ── Parameters ──────────────────────────────
+  parameters:
+    ResourceId:
+      name: id
+      in: path
+      required: true
+      description: MongoDB ObjectId of the resource
+      schema:
+        type: string
+        pattern: '^[a-fA-F0-9]{24}$'
+      example: "60d5f484f1a2c72b9c8e4a3b"
+
+  # ── Reusable Responses ─────────────────────
+  responses:
+    ValidationError:
+      description: Validation failed
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                example: false
+              error:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    example: VALIDATION_ERROR
+                  message:
+                    type: string
+                    example: "Validation failed"
+                  details:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        field:
+                          type: string
+                          example: passengerCount
+                        message:
+                          type: string
+                          example: "\"passengerCount\" must be less than or equal to 4"
+
+    InternalError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error:
+              code: INTERNAL_ERROR
+              message: "An unexpected error occurred"
+            timestamp: "2026-03-01T10:00:00.000Z"
+
+  # ── Schemas ─────────────────────────────────
+  schemas:
+
+    # ── Enums ──
+    LuggageSize:
+      type: string
+      enum: [SMALL, MEDIUM, LARGE]
+      description: |
+        Luggage size category:
+        - `SMALL` — 1 unit (backpack, handbag)
+        - `MEDIUM` — 2 units (carry-on suitcase)
+        - `LARGE` — 3 units (check-in suitcase)
+
+    RideStatus:
+      type: string
+      enum: [PENDING, MATCHED, CONFIRMED, IN_PROGRESS, COMPLETED, CANCELLED]
+
+    PoolStatus:
+      type: string
+      enum: [OPEN, FULL, IN_PROGRESS, COMPLETED, CANCELLED]
+
+    BookingStatus:
+      type: string
+      enum: [PENDING, CONFIRMED, CANCELLED, COMPLETED]
+
+    # ── Shared Objects ──
+    LocationInput:
+      type: object
+      required: [latitude, longitude, address]
+      properties:
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+          example: 19.0896
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+          example: 72.8656
+        address:
+          type: string
+          example: "Mumbai Airport"
+
+    GeoJSONPoint:
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [Point]
+        coordinates:
+          type: array
+          items:
+            type: number
+          minItems: 2
+          maxItems: 2
+          description: "[longitude, latitude]"
+          example: [72.8656, 19.0896]
+        address:
+          type: string
+          example: "Mumbai Airport"
+
+    RouteStop:
+      type: object
+      properties:
+        location:
+          $ref: '#/components/schemas/GeoJSONPoint'
+        type:
+          type: string
+          enum: [PICKUP, DROPOFF]
+        rideId:
+          type: string
+        passengerId:
+          type: string
+        estimatedTime:
+          type: string
+          format: date-time
+
+    # ── API Envelope ──
+    SuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        timestamp:
+          type: string
+          format: date-time
+
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+        timestamp:
+          type: string
+          format: date-time
+
+    # ── Request Bodies ──
+    CreateRideRequest:
+      type: object
+      required: [userId, passengerCount, pickupLocation, dropoffLocation, requestedTime]
+      properties:
+        userId:
+          type: string
+          description: MongoDB ObjectId of the user
+        passengerCount:
+          type: integer
+          minimum: 1
+          maximum: 4
+        luggage:
+          type: array
+          items:
+            $ref: '#/components/schemas/LuggageSize'
+          default: []
+        pickupLocation:
+          $ref: '#/components/schemas/LocationInput'
+        dropoffLocation:
+          $ref: '#/components/schemas/LocationInput'
+        requestedTime:
+          type: string
+          format: date-time
+          description: Must be in the future (ISO 8601)
+
+    CreateBookingRequest:
+      type: object
+      required: [userId, rideId]
+      properties:
+        userId:
+          type: string
+          description: MongoDB ObjectId of the user
+        rideId:
+          type: string
+          description: MongoDB ObjectId of the ride to book
+
+    CancelBookingRequest:
+      type: object
+      required: [userId]
+      properties:
+        userId:
+          type: string
+          description: Must match the booking owner
+
+    CreateUserRequest:
+      type: object
+      required: [name, email, phone]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: "Alice Johnson"
+        email:
+          type: string
+          format: email
+          example: "alice@example.com"
+        phone:
+          type: string
+          minLength: 10
+          maxLength: 15
+          example: "+919876543210"
+
+    # ── Domain Models ──
+    User:
+      type: object
+      properties:
+        _id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    Ride:
+      type: object
+      properties:
+        _id:
+          type: string
+        userId:
+          type: string
+        passengerCount:
+          type: integer
+          minimum: 1
+          maximum: 4
+        luggage:
+          type: array
+          items:
+            $ref: '#/components/schemas/LuggageSize'
+        pickupLocation:
+          $ref: '#/components/schemas/GeoJSONPoint'
+        dropoffLocation:
+          $ref: '#/components/schemas/GeoJSONPoint'
+        requestedTime:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/RideStatus'
+        poolId:
+          type: string
+          nullable: true
+        estimatedPrice:
+          type: number
+          format: double
+        finalPrice:
+          type: number
+          format: double
+          nullable: true
+        directDistance:
+          type: number
+          format: double
+          description: Distance in km
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    Pool:
+      type: object
+      properties:
+        _id:
+          type: string
+        rideIds:
+          type: array
+          items:
+            type: string
+        route:
+          type: array
+          items:
+            $ref: '#/components/schemas/RouteStop'
+        totalSeats:
+          type: integer
+          example: 4
+        availableSeats:
+          type: integer
+          example: 2
+        totalLuggageUnits:
+          type: integer
+          example: 6
+        availableLuggageUnits:
+          type: integer
+          example: 4
+        status:
+          $ref: '#/components/schemas/PoolStatus'
+        totalDistance:
+          type: number
+          format: double
+        estimatedDuration:
+          type: number
+          format: double
+        basePrice:
+          type: number
+          format: double
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    Booking:
+      type: object
+      properties:
+        _id:
+          type: string
+        userId:
+          type: string
+        rideId:
+          type: string
+        poolId:
+          type: string
+          nullable: true
+        status:
+          $ref: '#/components/schemas/BookingStatus'
+        price:
+          type: number
+          format: double
+        paymentId:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time

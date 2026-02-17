@@ -1,0 +1,153 @@
+[
+  {
+    "description": "Sample Users",
+    "users": [
+      {
+        "name": "Alice Johnson",
+        "email": "alice@example.com",
+        "phone": "+919876543210"
+      },
+      {
+        "name": "Bob Smith",
+        "email": "bob@example.com",
+        "phone": "+919876543211"
+      },
+      {
+        "name": "Charlie Brown",
+        "email": "charlie@example.com",
+        "phone": "+919876543212"
+      },
+      {
+        "name": "Diana Prince",
+        "email": "diana@example.com",
+        "phone": "+919876543213"
+      },
+      {
+        "name": "Eve Wilson",
+        "email": "eve@example.com",
+        "phone": "+919876543214"
+      }
+    ]
+  },
+  {
+    "description": "Sample Ride Requests - Mumbai Airport to Various Locations",
+    "rides": [
+      {
+        "userId": "REPLACE_WITH_ALICE_ID",
+        "passengerCount": 1,
+        "luggage": ["SMALL"],
+        "pickupLocation": {
+          "latitude": 19.0896,
+          "longitude": 72.8656,
+          "address": "Chhatrapati Shivaji Maharaj International Airport, Mumbai"
+        },
+        "dropoffLocation": {
+          "latitude": 19.0760,
+          "longitude": 72.8777,
+          "address": "Andheri West, Mumbai"
+        },
+        "requestedTime": "2026-01-15T08:00:00Z"
+      },
+      {
+        "userId": "REPLACE_WITH_BOB_ID",
+        "passengerCount": 2,
+        "luggage": ["MEDIUM", "SMALL"],
+        "pickupLocation": {
+          "latitude": 19.0896,
+          "longitude": 72.8656,
+          "address": "Chhatrapati Shivaji Maharaj International Airport, Mumbai"
+        },
+        "dropoffLocation": {
+          "latitude": 19.0820,
+          "longitude": 72.8820,
+          "address": "Juhu Beach, Mumbai"
+        },
+        "requestedTime": "2026-01-15T08:05:00Z"
+      },
+      {
+        "userId": "REPLACE_WITH_CHARLIE_ID",
+        "passengerCount": 1,
+        "luggage": ["LARGE"],
+        "pickupLocation": {
+          "latitude": 19.0896,
+          "longitude": 72.8656,
+          "address": "Chhatrapati Shivaji Maharaj International Airport, Mumbai"
+        },
+        "dropoffLocation": {
+          "latitude": 19.1136,
+          "longitude": 72.8697,
+          "address": "Bandra West, Mumbai"
+        },
+        "requestedTime": "2026-01-15T08:10:00Z"
+      },
+      {
+        "userId": "REPLACE_WITH_DIANA_ID",
+        "passengerCount": 1,
+        "luggage": [],
+        "pickupLocation": {
+          "latitude": 19.0896,
+          "longitude": 72.8656,
+          "address": "Chhatrapati Shivaji Maharaj International Airport, Mumbai"
+        },
+        "dropoffLocation": {
+          "latitude": 19.0176,
+          "longitude": 72.8561,
+          "address": "Nariman Point, Mumbai"
+        },
+        "requestedTime": "2026-01-15T08:15:00Z"
+      },
+      {
+        "userId": "REPLACE_WITH_EVE_ID",
+        "passengerCount": 2,
+        "luggage": ["SMALL", "SMALL"],
+        "pickupLocation": {
+          "latitude": 19.0896,
+          "longitude": 72.8656,
+          "address": "Chhatrapati Shivaji Maharaj International Airport, Mumbai"
+        },
+        "dropoffLocation": {
+          "latitude": 19.0759,
+          "longitude": 72.8776,
+          "address": "Andheri East, Mumbai"
+        },
+        "requestedTime": "2026-01-15T08:20:00Z"
+      }
+    ]
+  },
+  {
+    "description": "Test Scenarios",
+    "scenarios": [
+      {
+        "name": "Basic Pooling",
+        "description": "Alice and Eve both going to Andheri (close locations) should be pooled together",
+        "expected": "Pool created with 2 rides, total 3 passengers, minimal detour"
+      },
+      {
+        "name": "Luggage Constraint",
+        "description": "Bob (2 medium luggage = 4 units) and Charlie (1 large = 3 units) = 7 units > 6 limit",
+        "expected": "Should not be pooled together, separate pools"
+      },
+      {
+        "name": "Seat Constraint",
+        "description": "Cannot pool more than 4 passengers in one cab",
+        "expected": "Automatic constraint validation"
+      },
+      {
+        "name": "Detour Tolerance",
+        "description": "Diana going to Nariman Point (south) should not pool with rides going west",
+        "expected": "Separate pool due to route deviation > 30%"
+      }
+    ]
+  },
+  {
+    "description": "API Test Flow",
+    "testFlow": [
+      "1. POST /api/v1/rides for each user (creates 5 rides)",
+      "2. Wait 30 seconds or POST /api/v1/pools/match to trigger matching",
+      "3. GET /api/v1/rides/:id to see matched pools",
+      "4. GET /api/v1/pools/available?latitude=19.0896&longitude=72.8656 to see available pools",
+      "5. POST /api/v1/bookings with rideId to confirm booking",
+      "6. DELETE /api/v1/bookings/:id to test cancellation"
+    ]
+  }
+]

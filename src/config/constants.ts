@@ -1,0 +1,36 @@
+import { LuggageSize } from '../types';
+
+export const LUGGAGE_UNITS: Record<LuggageSize, number> = {
+  [LuggageSize.SMALL]: 1,
+  [LuggageSize.MEDIUM]: 2,
+  [LuggageSize.LARGE]: 3,
+};
+
+export const PEAK_HOURS = {
+  MORNING_START: 6,
+  MORNING_END: 10,
+  EVENING_START: 17,
+  EVENING_END: 21,
+};
+
+export const EARTH_RADIUS_KM = 6371;
+
+export const ERROR_CODES = {
+  VALIDATION_ERROR: 'VALIDATION_ERROR',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  POOL_FULL: 'POOL_FULL',
+  CONSTRAINT_VIOLATION: 'CONSTRAINT_VIOLATION',
+  CONCURRENCY_ERROR: 'CONCURRENCY_ERROR',
+  INTERNAL_ERROR: 'INTERNAL_ERROR',
+};
+
+export const HTTP_STATUS = {
+  OK: 200,
+  CREATED: 201,
+  BAD_REQUEST: 400,
+  NOT_FOUND: 404,
+  CONFLICT: 409,
+  INTERNAL_ERROR: 500,
+  TOO_MANY_REQUESTS: 429,
+};

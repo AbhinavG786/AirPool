@@ -1,0 +1,161 @@
+{
+  "info": {
+    "name": "AirPool API",
+    "description": "Smart Airport Ride Pooling Backend API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": ["{{baseUrl}}"],
+          "path": ["health"]
+        }
+      }
+    },
+    {
+      "name": "Create Ride",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"userId\": \"{{userId}}\",\n  \"passengerCount\": 1,\n  \"luggage\": [\"SMALL\"],\n  \"pickupLocation\": {\n    \"latitude\": 19.0896,\n    \"longitude\": 72.8656,\n    \"address\": \"Mumbai Airport\"\n  },\n  \"dropoffLocation\": {\n    \"latitude\": 19.0760,\n    \"longitude\": 72.8777,\n    \"address\": \"Andheri West\"\n  },\n  \"requestedTime\": \"{{futureTime}}\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/rides",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "rides"]
+        }
+      }
+    },
+    {
+      "name": "Get Ride Details",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/rides/{{rideId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "rides", "{{rideId}}"]
+        }
+      }
+    },
+    {
+      "name": "Create Booking",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"userId\": \"{{userId}}\",\n  \"rideId\": \"{{rideId}}\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/bookings",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "bookings"]
+        }
+      }
+    },
+    {
+      "name": "Cancel Booking",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"userId\": \"{{userId}}\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/bookings/{{bookingId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "bookings", "{{bookingId}}"]
+        }
+      }
+    },
+    {
+      "name": "Get Available Pools",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/pools/available?latitude=19.0896&longitude=72.8656&radiusKm=5",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "pools", "available"],
+          "query": [
+            {
+              "key": "latitude",
+              "value": "19.0896"
+            },
+            {
+              "key": "longitude",
+              "value": "72.8656"
+            },
+            {
+              "key": "radiusKm",
+              "value": "5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Trigger Matching",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/pools/match",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "pools", "match"]
+        }
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "userId",
+      "value": "REPLACE_WITH_ACTUAL_USER_ID",
+      "type": "string"
+    },
+    {
+      "key": "rideId",
+      "value": "REPLACE_WITH_ACTUAL_RIDE_ID",
+      "type": "string"
+    },
+    {
+      "key": "bookingId",
+      "value": "REPLACE_WITH_ACTUAL_BOOKING_ID",
+      "type": "string"
+    },
+    {
+      "key": "futureTime",
+      "value": "2026-06-01T10:00:00Z",
+      "type": "string"
+    }
+  ]
+}
